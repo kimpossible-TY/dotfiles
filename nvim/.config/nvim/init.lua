@@ -58,7 +58,7 @@ vim.api.nvim_create_autocmd({ "InsertLeave", "TextChanged" }, {
 -- 내장 Treesitter 구문 강조 및 기능
 vim.api.nvim_create_autocmd("FileType", {
   -- 구문 강조를 적용할 언어 지정 (또는 모든 언어 적용을 원하면 pattern = { "*" } 사용)
-  pattern = { "lua", "python", "typst", "json", "bash" },
+  pattern = { "lua", "python", "json", "bash" },
   callback = function(args)
     -- 버퍼에 대한 구문 강조(Highlight) 활성화
     pcall(vim.treesitter.start, args.buf)
@@ -68,6 +68,25 @@ vim.api.nvim_create_autocmd("FileType", {
     -- vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
   end,
 })
+
+-- 이 프로젝트에서 빌드해 설치한 엔진을 LSP와 미리보기에서 함께 사용
+local tinymist_engine = vim.fn.expand("~/Applications/tinymist-flow.app/Contents/MacOS/flow-engine")
+
+-- 현재 버퍼에서 가장 가까운 main.typ를 LSP와 미리보기의 진입점으로 사용
+local function get_typst_main_file(path)
+  if path == "" then
+    return path
+  end
+  path = vim.fs.normalize(vim.fn.fnamemodify(path, ":p"))
+  if vim.fs.basename(path) == "main.typ" then
+    return path
+  end
+  return vim.fs.find("main.typ", {
+    path = vim.fs.dirname(path),
+    upward = true,
+    type = "file",
+  })[1] or path
+end
 
 -- 플러그인 목록 및 설정
 require("lazy").setup({
@@ -129,14 +148,48 @@ require("lazy").setup({
       require("mason-lspconfig").setup({
         ensure_installed = { "tinymist" }
       })
+      -- 클라이언트별로 자동 고정은 한 번만 적용해 수동 고정/해제를 유지
+      local main_file_selected = {}
       vim.lsp.config.tinymist = {
-        cmd = { "tinymist" },
+        cmd = { tinymist_engine },
         filetypes = { "typst" },
-        root_markers = { ".git", "main.typ" },
+        root_markers = { "main.typ", ".git" },
+        capabilities = require("cmp_nvim_lsp").default_capabilities(),
         settings = {
           formatterMode = "typstyle",
-          exportPdf = "never"
-        }
+          exportPdf = "never",
+          semanticTokens = "enable",
+        },
+        on_attach = function(client, bufnr)
+          local function pin_main(path)
+            client:exec_cmd({
+              title = "Pin Typst main file",
+              command = "tinymist.pinMain",
+              arguments = { path },
+            }, { bufnr = bufnr })
+            main_file_selected[client.id] = true
+          end
+
+          vim.keymap.set("n", "<leader>tp", function()
+            pin_main(vim.api.nvim_buf_get_name(bufnr))
+          end, { buffer = bufnr, desc = "Tinymist: pin this file as main" })
+
+          vim.keymap.set("n", "<leader>tu", function()
+            client:exec_cmd({
+              title = "Unpin Typst main file",
+              command = "tinymist.pinMain",
+              arguments = { vim.v.null },
+            }, { bufnr = bufnr })
+            main_file_selected[client.id] = true
+          end, { buffer = bufnr, desc = "Tinymist: unpin main file" })
+
+          if not main_file_selected[client.id] then
+            local main = get_typst_main_file(vim.api.nvim_buf_get_name(bufnr))
+            if vim.fs.basename(main) == "main.typ" then
+              pin_main(main)
+            end
+          end
+        end,
       }
       vim.lsp.enable("tinymist")
     end,
@@ -283,6 +336,20 @@ require("lazy").setup({
   },
   -- typst preview
   {
+    "kaarmu/typst.vim",
+    ft = "typst",
+    lazy = false,
+    init = function()
+      vim.g.typst_embedded_languages = {
+        "bash -> sh",
+        "javascript",
+        "json",
+        "python",
+        "rust",
+      }
+    end,
+  },
+  {
   "chomosuke/typst-preview.nvim",
   ft = "typst",
   version = "1.*",
@@ -290,9 +357,13 @@ require("lazy").setup({
     require("typst-preview").update()
   end,
   opts = {
-    port = 23625,
+    port = 0, -- 미리보기를 시작할 때 사용 가능한 포트를 자동으로 선택
     open_cmd = nil,
-    debug = true
+    debug = true,
+    get_main_file = get_typst_main_file,
+    dependencies_bin = {
+      tinymist = tinymist_engine,
+    },
   },
   },
   -- ✨ nvim-surround 추가
@@ -369,4 +440,10 @@ else
   }
 
   vim.opt.clipboard = "unnamedplus"
+end
+
+-- Load the local tinymist-flow terminal Reader configuration when available.
+local flow_reader_config = vim.fn.stdpath("config") .. "/flow-reader.lua"
+if vim.fn.filereadable(flow_reader_config) == 1 then
+  dofile(flow_reader_config)
 end
