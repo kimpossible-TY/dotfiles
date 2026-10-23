@@ -40,6 +40,29 @@ vim.opt.cursorline = true
 vim.opt.laststatus = 3
 vim.opt.sidescrolloff = 8  -- 커서 좌우에 최소 8글자 여유를 둠
 
+-- 파일을 다시 열면 마지막 수정 위치로 이동 (수정 기록이 없으면 마지막 커서 위치)
+vim.api.nvim_create_autocmd("BufReadPost", {
+  group = vim.api.nvim_create_augroup("RestoreEditPosition", { clear = true }),
+  callback = function(event)
+    if vim.g.vscode or vim.bo[event.buf].buftype ~= ""
+      or vim.api.nvim_get_current_buf() ~= event.buf then
+      return
+    end
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    if cursor[1] ~= 1 or cursor[2] ~= 0 then
+      return
+    end
+    for _, name in ipairs({ ".", '"' }) do
+      local mark = vim.api.nvim_buf_get_mark(event.buf, name)
+      if mark[1] >= 1 and mark[1] <= vim.api.nvim_buf_line_count(event.buf) then
+        vim.api.nvim_win_set_cursor(0, mark)
+        vim.cmd("normal! zvzz")
+        break
+      end
+    end
+  end,
+})
+
 -- 시스템 클립보드 사용 설정
 vim.opt.clipboard = "unnamedplus"
 
