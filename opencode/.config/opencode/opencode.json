@@ -1,0 +1,44 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "nexus-orchestrator",
+  "provider": {
+    "amazon-bedrock": {
+      "options": {
+        "region": "ap-southeast-2",
+        "profile": "default"
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+          "Authorization": "{file:~/.config/opencode/github-mcp-auth}"
+        }
+      }
+    },
+    "aws-mcp": {
+      "type": "local",
+      "command": [
+        "uvx",
+        "mcp-proxy-for-aws-cli@latest",
+        "https://aws-mcp.us-east-1.api.aws/mcp",
+        "--metadata",
+        "INSTALL_SOURCE=aws-cli"
+      ],
+      "environment": {
+        "AWS_MCP_PROXY_PROFILES": "default"
+      }
+    }
+  },
+  "plugins": [
+    "opencode-mem",
+    "opencode-dcp",
+    "opencode-goal-plugin",
+    "opencode-antigravity-auth@2.1.2",
+    "@serkanalgur/opencode-nexus",
+    "opencode-latex"
+  ]
+}
