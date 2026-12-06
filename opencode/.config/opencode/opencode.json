@@ -1,6 +1,5 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "default_agent": "nexus-orchestrator",
   "provider": {
     "amazon-bedrock": {
       "options": {
@@ -38,7 +37,6 @@
     "opencode-dcp",
     "opencode-goal-plugin",
     "opencode-antigravity-auth@2.1.2",
-    "@serkanalgur/opencode-nexus",
     "opencode-latex"
   ]
 }
